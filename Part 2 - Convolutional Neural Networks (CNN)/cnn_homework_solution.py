@@ -77,11 +77,11 @@ classifier.fit(x = training_set,
 import numpy as np
 import keras.utils as image
 test_image = image.load_img('dataset/single_prediction/cat_or_dog_1.jpg', target_size = (64, 64))
-test_image = image.img_to_array(test_image)
+test_image = image.img_to_array(test_image) / 255
 test_image = np.expand_dims(test_image, axis = 0)
 result = classifier.predict(test_image)
 class_names  # equivalent to the old training_set.class_indices
-if result[0][0] == 1:
+if result[0][0] > 0.5:
     prediction = 'dog'
 else:
     prediction = 'cat'

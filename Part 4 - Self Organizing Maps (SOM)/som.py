@@ -41,5 +41,7 @@ show()  # Mostrando el gráfico
 
 # Encontrando fraudes
 mappings = som.win_map(X)  # Obteniendo los mapas de los valores ganadores
-frauds = np.concatenate((mappings[(6,1)], mappings[(7,8)]), axis = 0)  # Concatenando las muestras en las posiciones de fraude
+um = som.distance_map()  # Distancia de cada neurona a sus vecinas: cuanto más blanca, más atípica
+celdas = sorted(mappings, key=lambda c: um[c], reverse=True)[:2]  # Las 2 celdas ocupadas más blancas
+frauds = np.concatenate([mappings[c] for c in celdas])  # Concatenando las muestras de esas celdas
 frauds = sc.inverse_transform(frauds)  # Invirtiendo la normalización para obtener los valores originales

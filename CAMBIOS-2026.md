@@ -36,6 +36,38 @@ Si usas otro sistema operativo o instalas versiones distintas de estas
 librerías, es posible que algo de lo que se cuenta aquí ya no aplique tal
 cual, para bien o para mal.
 
+## Correcciones de diciembre de 2026
+
+Comprobado con las versiones de Colab (Python 3.13, TensorFlow 2.21.0,
+Keras 3.15.1, PyTorch 2.14.1, scikit-learn 1.6.1).
+
+**Lo que este documento decía y era falso:**
+
+- Que `RandomZoom(0.2)` solo aleja. Acerca y aleja, como `zoom_range = 0.2`.
+- Que las semillas 33 y 17 hacen que el mapa señale las celdas de fraude del
+  vídeo. Solo hacen que el mapa sea siempre el mismo.
+- Que `ae.py` entrena con 6.040 usuarios de MovieLens 1M. Son 943 usuarios
+  de ml-100k (ml-1m se carga y no se usa).
+- Que los notebooks no aparecen en ningún vídeo y funcionaban en Colab. La
+  evaluación de la Parte 1 se graba en `ann.ipynb` en Colab, y su «Parte 4 -
+  Evaluar, mejorar y ajustar» fallaba allí.
+
+**Lo que se ha arreglado en el código:**
+
+1. `rbm.py` y `ae.py`: `header=None` al leer `u1.base` y `u1.test` (se
+   perdía una valoración de cada fichero).
+2. `ae.py`, prueba: `target` lleva `unsqueeze(0)`, como la entrada (quita el
+   aviso de tamaños distintos).
+3. `cnn_homework_solution.py` y `CNN.ipynb`: la foto suelta se divide entre
+   255, como en el entrenamiento, y es «dog» si la salida pasa de 0,5.
+4. `ann.py` y `ann_homework_solution.py`: vuelven a las 100 épocas del vídeo
+   (estaban en 10).
+5. `som.py`, `som.ipynb` y `mega_case_study.ipynb`: las celdas de fraude se
+   eligen por su color (`distance_map`), no por coordenadas escritas a mano.
+6. Se añade `mega_case_study.py`, el fichero que se teclea en el vídeo, con
+   la semilla 17 y las celdas elegidas por su color.
+7. `ann.ipynb`: en Colab instala `scikeras` y actualiza scikit-learn.
+
 ## Lo que rompieron las librerías
 
 ### 1. `OneHotEncoder(categorical_features=...)` desapareció de scikit-learn
@@ -153,8 +185,9 @@ reescalaba a valores entre 0 y 1 (`rescale = 1./255`), y les aplicaba
 aumento de datos aleatorio en cada pasada —recortes, zooms y giros
 (`shear_range`, `zoom_range`, `horizontal_flip`)— para que la red no se
 aprendiera de memoria las 8.000 fotos de entrenamiento y generalizara mejor.
-Keras 3 eliminó esa clase entera, junto con todo el pipeline que
-representaba.
+Keras 3 la sacó de `keras.preprocessing`;
+`tensorflow.keras.preprocessing.image.ImageDataGenerator` aún existe,
+obsoleta.
 
 Lo que la sustituye, `image_dataset_from_directory`, solo resuelve **dos**
 de esos cuatro trabajos: carga las imágenes y las redimensiona. Ni reescala
@@ -208,9 +241,12 @@ vídeo, pero el efecto visual no es idéntico:
   como una fracción del ancho de la imagen — la cizalladura que verás es
   notablemente más fuerte que la del original.
 - `zoom_range = 0.2` hacía zoom hacia dentro y hacia fuera a la vez.
-  `RandomZoom(0.2)` con un solo número solo hace zoom hacia fuera.
+  `RandomZoom(0.2)` hace zoom en los dos sentidos, como `zoom_range = 0.2`.
 
 `horizontal_flip` y el reescalado sí son exactamente equivalentes.
+
+En la predicción de una foto suelta hay que aplicar el mismo reescalado que en
+el entrenamiento: `img_to_array(test_image) / 255` y `result[0][0] > 0.5`.
 
 ## Lo que rompió la propia historia del repositorio, no ninguna librería
 
@@ -219,9 +255,9 @@ vídeo, pero el efecto visual no es idéntico:
 **Afecta a:** los 7 `.ipynb` del curso (`ann.ipynb`, `CNN.ipynb`, `RNN.ipynb`,
 `som.ipynb`, `mega_case_study.ipynb`, `rbm.ipynb`, `ae.ipynb`).
 
-Estos notebooks no se grabaron en el vídeo — el curso se grabó en Spyder,
-sobre los `.py`— se añadieron después como vía alternativa para seguir el
-curso en Google Colab, y su primera celda hacía `!git clone
+El curso se grabó sobre todo en Spyder, con los `.py`; la evaluación de la
+Parte 1 se graba en `ann.ipynb` en Colab. La primera celda de cada notebook
+hacía `!git clone
 .../deeplearning-az.git` para traerse una carpeta `datasets/` con todos los
 CSV. El commit `93369b0` ("Update Agosto 2023") **borró esa carpeta** al
 reorganizar el repositorio en `original/`/`updated/`. Desde ese commit, los
@@ -295,10 +331,8 @@ El problema es que el SOM se entrena con pesos iniciales aleatorios
 (`som.random_weights_init(X)` / `som.train_random(...)`) **sin ninguna
 semilla fijada**. Cada vez que se ejecuta el fichero, el mapa que sale es
 distinto, y las celdas que "ganan" —las que de verdad tienen las muestras
-atípicas— cambian con él. Casi siempre `(6,1)` y `(7,8)` seguían teniendo
-algo dentro y el fichero terminaba bien, aunque ya mostrando un mapa
-distinto al del vídeo. Pero a veces una de las dos quedaba completamente
-vacía, y entonces `np.concatenate` revienta porque intenta unir un array
+atípicas— cambian con él. Muchas veces una de las dos celdas quedaba vacía (62
+de 100 semillas probadas), y entonces `np.concatenate` revienta porque intenta unir un array
 2D con uno vacío de 1D:
 
 ```
@@ -310,25 +344,25 @@ dimension(s)
 Es un fallo intermitente por diseño: unas veces sale, otras no, y el propio
 código nunca dio ninguna pista de que dependiera de un sorteo.
 
-**Qué se hace ahora.** Se ha fijado una semilla en el propio constructor de
-`MiniSom` —el único lugar donde de verdad se puede controlar el sorteo, ver
-más abajo— elegida específicamente para que las celdas que ganan sean
-las mismas que el alumno ve señalar en el vídeo:
+**Qué se hace ahora.** Dos cosas:
 
-- `som.py` y `som.ipynb` (mismo dato, es el notebook gemelo):
-  `random_seed = 33` (la celda `(6,1)` sale con 13 muestras y la `(7,8)`
-  con 19 — margen cómodo, no un empate al límite).
-- `mega_case_study.ipynb`: usa las mismas ideas pero con datos y celdas de
-  fraude propios de esa lección (`(3,1)`/`(2,5)`), así que necesitaba su
-  propia búsqueda. Elegida `random_seed = 17` (18 y 23 muestras
-  respectivamente).
+- Se fija una semilla en el constructor de `MiniSom` (33 en `som.py` y
+  `som.ipynb`; 17 en `mega_case_study.py` y `.ipynb`) para que cada ejecución
+  dé el mismo mapa.
+- Las celdas se eligen por su color: las dos ocupadas con mayor valor en
+  `som.distance_map()`, que es lo que en el vídeo se hace a ojo.
 
-Las dos semillas se encontraron probando un barrido de 0 a 99 y quedándose
-con la primera que diera margen cómodo en las dos celdas — de 100 semillas
-probadas, 39 sirven para `som.py` y 37 para `mega_case_study.ipynb`. Una
-vez fijadas, se comprobó que el resultado es determinista de verdad: tres
-ejecuciones seguidas, mismo `frauds.shape` y misma suma de contenido las
-tres veces, no solo "no lanzó excepción".
+```python
+um = som.distance_map()
+mappings = som.win_map(X)
+celdas = sorted(mappings, key=lambda c: um[c], reverse=True)[:2]
+frauds = np.concatenate([mappings[c] for c in celdas])
+```
+
+Las semillas no reproducen el mapa del vídeo: con ellas, `(6,1)` y `(7,8)`
+(o `(3,1)` y `(2,5)`) tienen muestras, pero no son las celdas blancas. Con la
+semilla 33 salen `(3,3)` y `(4,4)`, 26 solicitudes; con la 17, `(4,4)` y
+`(5,2)`, 45.
 
 Dos avisos técnicos que costó descubrir y que merece la pena dejar
 anotados, por si el patrón reaparece en otro curso: un `np.random.seed()`
@@ -340,9 +374,8 @@ en `minisom.py`, trata `random_seed = 0` como "sin semilla" (`if 0` es
 `False` en Python), así que `0` no es una opción válida — de ahí que se
 haya elegido `33` y `17`, no `0`.
 
-Es un cambio de una línea (se añade un argumento a una llamada que el
-alumno ya teclea) y, al contrario que los demás cambios de este documento,
-no corrige algo que rompiera una librería: corrige un problema que el
+Al contrario que los demás cambios de este documento, esto no corrige algo
+que rompiera una librería: corrige un problema que el
 fichero arrastraba desde 2020, y que solo se nota si te toca la mala suerte
 en el sorteo.
 
@@ -360,42 +393,38 @@ en el sorteo.
   en el vídeo tal como estaban antes.
 - **Sección CNN** (`cnn.py`, `cnn_homework_solution.py`, `CNN.ipynb`): como
   se explica en la causa 4, el bloque de carga y aumento de datos está
-  reescrito. La cizalladura y el zoom del aumento de datos se ven algo más
-  fuertes que en el vídeo, por el motivo técnico ya explicado ahí. Además,
+  reescrito. La cizalladura del aumento de datos se ve algo más
+  fuerte que en el vídeo, por el motivo técnico ya explicado ahí. Además,
   `fit_generator(...)` pasa a `fit(...)` (con `steps_per_epoch` y
   `validation_steps` fuera) y, en la predicción, `from keras.preprocessing
   import image` pasa a `import keras.utils as image`. Son dos líneas más que
   tecleas en el vídeo y que aquí verás distintas.
-- **`som.py`, `som.ipynb` y `mega_case_study.ipynb`**: ahora llevan un
-  `random_seed` en la llamada a `MiniSom` que el vídeo no teclea. El efecto
-  es justo el contrario de "distinto al vídeo": es lo que hace que el mapa
-  señale las mismas celdas de fraude que ves elegir en pantalla, en vez de
-  un mapa aleatorio distinto cada vez.
-- **Los notebooks en general** (`ann.ipynb`, `CNN.ipynb`, `RNN.ipynb`,
-  `som.ipynb`, `mega_case_study.ipynb`, `rbm.ipynb`, `ae.ipynb`): no
-  aparecen en ningún vídeo — el curso se grabó en Spyder sobre los `.py`—
-  así que no hay una pantalla de referencia con la que compararlos. Se han
-  arreglado para que funcionen tanto en local como en Colab, con el mismo
-  contenido que su `.py` gemelo cuando existe uno.
+- **`som.py`, `som.ipynb` y `mega_case_study` (`.py` y `.ipynb`)**: llevan un
+  `random_seed` que el vídeo no teclea, para que el mapa sea siempre el mismo.
+  Las celdas no son las del vídeo y se eligen con `distance_map` en vez de
+  escribir sus coordenadas.
+- **Los notebooks**: la evaluación de la Parte 1 se graba en `ann.ipynb` en
+  Colab. Allí falta `scikeras` y la versión de scikit-learn de Colab (1.6.1)
+  no funciona con él: la primera celda de `ann.ipynb` instala el primero y
+  actualiza la segunda (comprobado con scikit-learn 1.10.0).
 - **Al pasar de la Parte 3 a la Parte 5, reinicia la consola de Spyder.**
   Las Partes 1-3 usan Keras/TensorFlow y las Partes 5-6 usan PyTorch, y
-  `import torch` + `import tensorflow` en el mismo proceso de Python
-  segfaultan (`exit 139`, sin traceback, en cualquier orden de import). No
-  es un fallo de tu código: es que las dos librerías no conviven en la
-  misma consola. Una consola nueva por parte lo resuelve.
+  `import torch` + `import tensorflow` en el mismo proceso de Python, en
+  algunas instalaciones, pueden cerrar la consola sin traceback. No es un
+  fallo de tu código. Una consola nueva por parte lo resuelve.
 
 ## Lo que NO se ha ejecutado
 
-Esta rama tiene 19 ficheros de Python, pero uno de ellos, `minisom.py`, es
+Esta rama tiene 20 ficheros de código (13 `.py` y 7 notebooks), pero uno de ellos, `minisom.py`, es
 una librería de terceros vendorizada que solo define clases — no es código
-del curso. De los **18 ficheros del curso, 11 se ejecutan enteros y 7
+del curso. De los **19 ficheros del curso, 12 se ejecutan enteros y 7
 quedan omitidos por coste de cómputo** (`minisom.py` se ejecuta sin problema,
 como es de esperar en un fichero que solo define clases):
 
 - La **CNN** (`cnn.py`, `cnn_homework_solution.py`, `CNN.ipynb`): 25 épocas
   sobre 8.000 imágenes de entrenamiento.
 - El **autocodificador** (`ae.py`, `ae.ipynb`): 200 épocas, entrenadas
-  usuario a usuario sobre 6.040 usuarios de MovieLens 1M.
+  usuario a usuario sobre 943 usuarios de ml-100k.
 - El **`GridSearchCV`** (`evaluating_improving_tuning.py`, `ann.ipynb`):
   hasta 500 épocas por combinación, con 10 particiones de validación
   cruzada cada una.
@@ -414,12 +443,12 @@ Esto no es que este curso esté peor verificado que otros: Deep Learning es
 caro de ejecutar por naturaleza, mucho más que un modelo de regresión o de
 clustering. El curso hermano, *Machine Learning de A a la Z*, tuvo 2
 ficheros omitidos de 60 por este mismo motivo (una única CNN); aquí son 7
-de 18 porque casi todo el curso son redes que se entrenan durante minutos u
+de 19 porque casi todo el curso son redes que se entrenan durante minutos u
 horas por época, no segundos.
 
 ## Lo que sigue roto
 
-Nada, con una acotación honesta: de los 18 ficheros del curso, los 11 que
+Nada, con una acotación honesta: de los 19 ficheros del curso, los 12 que
 se ejecutan enteros terminan sin error, y los 7 omitidos por coste se han
 verificado con una versión reducida que confirma que el código corre de
 principio a fin. Queda además

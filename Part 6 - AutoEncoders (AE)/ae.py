@@ -32,9 +32,9 @@ ratings = pd.read_csv('ml-1m/ratings.dat', sep='::', header=None, engine='python
 
 # Preparación de los conjuntos de entrenamiento y prueba
 # Se leen los conjuntos de entrenamiento y prueba de MovieLens
-training_set = pd.read_csv('ml-100k/u1.base', delimiter='\t')
+training_set = pd.read_csv('ml-100k/u1.base', delimiter='\t', header=None)
 training_set = np.array(training_set, dtype='int')
-test_set = pd.read_csv('ml-100k/u1.test', delimiter='\t')
+test_set = pd.read_csv('ml-100k/u1.test', delimiter='\t', header=None)
 test_set = np.array(test_set, dtype='int')
 
 # Obtener el número de usuarios y películas
@@ -114,11 +114,11 @@ test_loss = 0  # Inicializar la pérdida de prueba
 s = 0.  # Inicializar el contador de usuarios procesados
 for id_user in range(nb_users):  # Iterar sobre todos los usuarios
     input = Variable(training_set[id_user]).unsqueeze(0)  # Convertir los datos del usuario a tensor
-    target = Variable(test_set[id_user])  # Obtener las calificaciones reales del conjunto de prueba
+    target = Variable(test_set[id_user]).unsqueeze(0)  # Obtener las calificaciones reales del conjunto de prueba
     if torch.sum(target.data > 0) > 0:  # Si el usuario tiene calificaciones en el conjunto de prueba
         output = sae(input)  # Obtener la salida del Autoencoder
         target.require_grad = False  # Desactivar gradientes para el objetivo
-        output[(target == 0).unsqueeze(0)] = 0  # No calcular la pérdida para las entradas no calificadas
+        output[target == 0] = 0  # No calcular la pérdida para las entradas no calificadas
         loss = criterion(output, target)  # Calcular la pérdida
         mean_corrector = nb_movies / float(torch.sum(target.data > 0) + 1e-10)  # Corrector de normalización
         test_loss += np.sqrt(loss.item() * mean_corrector)  # Acumular la pérdida de prueba

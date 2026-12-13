@@ -82,7 +82,7 @@ classifier.add(Dense(units = 1, kernel_initializer = 'uniform', activation = 'si
 classifier.compile(optimizer = 'adam', loss = 'binary_crossentropy', metrics = ['accuracy'])
 
 # Ajustando la ANN al conjunto de entrenamiento
-classifier.fit(X_train, y_train, batch_size = 10, epochs = 10)
+classifier.fit(X_train, y_train, batch_size = 10, epochs = 100)
 
 # Parte 3 - Realizando predicciones y evaluando el modelo
 
